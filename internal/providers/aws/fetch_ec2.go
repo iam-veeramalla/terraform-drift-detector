@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"fmt"
+        "sort"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
@@ -164,22 +165,72 @@ func ec2TagMap(tags []ec2types.Tag) map[string]string {
 	return out
 }
 
+
 func normalizeRules(perms []ec2types.IpPermission) []map[string]any {
 	var rules []map[string]any
+
 	for _, p := range perms {
 		rule := map[string]any{
-			"protocol":   aws.ToString(p.IpProtocol),
-			"from_port":  p.FromPort,
-			"to_port":    p.ToPort,
+			"protocol":          aws.ToString(p.IpProtocol),
+			"from_port":         int64(aws.ToInt32(p.FromPort)),
+			"to_port":           int64(aws.ToInt32(p.ToPort)),
+			"cidr_blocks":       []string{},
+			"ipv6_cidr_blocks": []string{},
+			"prefix_list_ids":   []string{},
+			"security_groups":  []string{},
+			"self":              false,
 		}
-		var cidrs []string
+
+		var descriptions []string
+
 		for _, r := range p.IpRanges {
-			cidrs = append(cidrs, aws.ToString(r.CidrIp))
+			rule["cidr_blocks"] = append(
+				rule["cidr_blocks"].([]string),
+				aws.ToString(r.CidrIp),
+			)
+			if d := aws.ToString(r.Description); d != "" {
+				descriptions = append(descriptions, d)
+			}
 		}
-		if len(cidrs) > 0 {
-			rule["cidr_blocks"] = cidrs
+
+		for _, r := range p.Ipv6Ranges {
+			rule["ipv6_cidr_blocks"] = append(
+				rule["ipv6_cidr_blocks"].([]string),
+				aws.ToString(r.CidrIpv6),
+			)
+			if d := aws.ToString(r.Description); d != "" {
+				descriptions = append(descriptions, d)
+			}
 		}
+
+		for _, r := range p.PrefixListIds {
+			rule["prefix_list_ids"] = append(
+				rule["prefix_list_ids"].([]string),
+				aws.ToString(r.PrefixListId),
+			)
+		}
+
+		for _, r := range p.UserIdGroupPairs {
+			rule["security_groups"] = append(
+				rule["security_groups"].([]string),
+				aws.ToString(r.GroupId),
+			)
+			if d := aws.ToString(r.Description); d != "" {
+				descriptions = append(descriptions, d)
+			}
+		}
+
+		sort.Strings(rule["cidr_blocks"].([]string))
+		sort.Strings(rule["ipv6_cidr_blocks"].([]string))
+		sort.Strings(rule["prefix_list_ids"].([]string))
+		sort.Strings(rule["security_groups"].([]string))
+
+		if len(descriptions) > 0 {
+			rule["description"] = descriptions[0]
+		}
+
 		rules = append(rules, rule)
 	}
+
 	return rules
 }
