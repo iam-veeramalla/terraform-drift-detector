@@ -53,6 +53,7 @@ type DriftSummary struct {
 	AttributeChanges int `json:"attribute_changes"`
 	TagChanges       int `json:"tag_changes"`
 	TotalFindings    int `json:"total_findings"`
+        UnsupportedResources int `json:"unsupported_resources"`
 }
 
 // DriftReport is the output of a drift scan.
@@ -66,6 +67,7 @@ type DriftReport struct {
 	Summary     DriftSummary   `json:"summary"`
 	Findings    []DriftFinding `json:"findings"`
 	Errors      []string       `json:"errors,omitempty"`
+        UnsupportedTypes []string `json:"unsupported_types,omitempty"`
 }
 
 // ScanStatus values.

@@ -70,25 +70,44 @@ func (s *Scanner) Run(ctx context.Context, opts Options) (*model.DriftReport, er
 	}
 
 	var actual []model.Resource
-	var fetchErrors []string
+var fetchErrors []string
+var unsupportedResources []model.Resource
 
-	if !opts.SkipCloud {
-		provider, ok := s.Providers.Get(opts.Provider)
-		if !ok {
-			return s.failScan(ctx, report, fmt.Errorf("unsupported provider: %s", opts.Provider))
-		}
-		actual, err = provider.FetchResources(ctx, expected, opts.Regions)
-		if err != nil {
-			fetchErrors = append(fetchErrors, err.Error())
-		}
-	}
+comparisonExpected := expected
+
+if !opts.SkipCloud {
+    provider, ok := s.Providers.Get(opts.Provider)
+    if !ok {
+        return s.failScan(ctx, report, fmt.Errorf("unsupported provider: %s", opts.Provider))
+    }
+
+    comparisonExpected, unsupportedResources = classifyResources(
+        expected,
+        provider.SupportedTypes(),
+    )
+
+    unsupportedTypes := make(map[string]bool)
+    for _, r := range unsupportedResources {
+        unsupportedTypes[r.Type] = true
+    }
+
+    for t := range unsupportedTypes {
+        report.UnsupportedTypes = append(report.UnsupportedTypes, t)
+    }
+
+    actual, err = provider.FetchResources(ctx, comparisonExpected, opts.Regions)
+    if err != nil {
+        fetchErrors = append(fetchErrors, err.Error())
+    }
+}
 
 	engine := drift.NewEngine(opts.Compare)
-	findings := engine.Compare(expected, actual)
+	findings := engine.Compare(comparisonExpected, actual)
 
 	report.CompletedAt = time.Now().UTC()
 	report.Status = model.ScanStatusCompleted
 	report.Summary = drift.BuildSummary(len(expected), findings)
+        report.Summary.UnsupportedResources = len(unsupportedResources)
 	report.Findings = findings
 	report.Errors = fetchErrors
 
@@ -105,4 +124,24 @@ func (s *Scanner) failScan(ctx context.Context, report *model.DriftReport, err e
 	report.Errors = append(report.Errors, err.Error())
 	_ = s.Store.SaveScan(ctx, report)
 	return report, err
+}
+
+func classifyResources(expected []model.Resource, supportedTypes []string) ([]model.Resource, []model.Resource) {
+    supported := make(map[string]bool, len(supportedTypes))
+    for _, t := range supportedTypes {
+        supported[t] = true
+    }
+
+    var supportedResources []model.Resource
+    var unsupportedResources []model.Resource
+
+    for _, r := range expected {
+        if supported[r.Type] {
+            supportedResources = append(supportedResources, r)
+        } else {
+            unsupportedResources = append(unsupportedResources, r)
+        }
+    }
+
+    return supportedResources, unsupportedResources
 }
