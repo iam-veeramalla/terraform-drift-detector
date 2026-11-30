@@ -61,3 +61,80 @@ func TestEngineCompareMissingInCloud(t *testing.T) {
 		t.Fatalf("expected critical severity, got %s", findings[0].Severity)
 	}
 }
+
+
+func TestEngineTagDriftCases(t *testing.T) {
+	engine := NewEngine(model.CompareConfig{})
+
+	tests := []struct {
+		name     string
+		expected map[string]string
+		actual   map[string]string
+		want     int
+	}{
+		{
+			name:     "no tag drift",
+			expected: map[string]string{"env": "prod"},
+			actual:   map[string]string{"env": "prod"},
+			want:     0,
+		},
+		{
+			name:     "tag added in cloud",
+			expected: map[string]string{"env": "prod"},
+			actual:   map[string]string{"env": "prod", "owner": "devops"},
+			want:     1,
+		},
+		{
+			name:     "tag removed from cloud",
+			expected: map[string]string{"env": "prod", "owner": "devops"},
+			actual:   map[string]string{"env": "prod"},
+			want:     1,
+		},
+		{
+			name:     "tag value changed",
+			expected: map[string]string{"env": "prod"},
+			actual:   map[string]string{"env": "staging"},
+			want:     1,
+		},
+		{
+			name:     "terraform managed tags ignored",
+			expected: map[string]string{"terraform": "true", "env": "prod"},
+			actual:   map[string]string{"terraform": "false", "env": "prod"},
+			want:     0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			expected := []model.Resource{
+				{
+					ID:   "aws/aws_instance/i-123",
+					Type: "aws_instance",
+					Tags: tt.expected,
+				},
+			}
+
+			actual := []model.Resource{
+				{
+					ID:   "aws/aws_instance/i-123",
+					Type: "aws_instance",
+					Tags: tt.actual,
+				},
+			}
+
+			findings := engine.Compare(expected, actual)
+
+			if len(findings) != tt.want {
+				t.Fatalf("expected %d tag findings, got %d: %+v",
+					tt.want, len(findings), findings)
+			}
+
+			for _, f := range findings {
+				if f.Kind != model.DriftTagsChanged {
+					t.Errorf("expected tag drift, got %s", f.Kind)
+				}
+			}
+		})
+	}
+}
+
