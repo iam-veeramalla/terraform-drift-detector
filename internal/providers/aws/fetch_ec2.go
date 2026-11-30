@@ -67,11 +67,13 @@ func fetchInstances(ctx context.Context, client *ec2.Client, region string, expe
 	return resources, nil
 }
 
+
 func fetchVPCs(ctx context.Context, client *ec2.Client, region string, expected []model.Resource) ([]model.Resource, []error) {
 	ids := make([]string, 0, len(expected))
 	for _, e := range expected {
 		ids = append(ids, e.CloudID)
 	}
+
 	out, err := client.DescribeVpcs(ctx, &ec2.DescribeVpcsInput{
 		VpcIds: ids,
 	})
@@ -80,6 +82,8 @@ func fetchVPCs(ctx context.Context, client *ec2.Client, region string, expected 
 	}
 
 	var resources []model.Resource
+	var fetchErrors []error
+
 	for _, vpc := range out.Vpcs {
 		id := aws.ToString(vpc.VpcId)
 		tags := ec2TagMap(vpc.Tags)
@@ -87,15 +91,50 @@ func fetchVPCs(ctx context.Context, client *ec2.Client, region string, expected 
 		if name == "" {
 			name = id
 		}
+
+		// Retrieve actual VPC DNS settings.
+		dnsSupport, dnsHostnames := true, true
+
+		dnsSupportOut, dnsSupportErr := client.DescribeVpcAttribute(
+			ctx,
+			&ec2.DescribeVpcAttributeInput{
+				VpcId:     aws.String(id),
+				Attribute: ec2types.VpcAttributeName("enableDnsSupport"),
+			},
+		)
+		if dnsSupportErr != nil {
+			fetchErrors = append(fetchErrors,
+				fmt.Errorf("describe VPC DNS support %s: %w", id, dnsSupportErr))
+		} else if dnsSupportOut.EnableDnsSupport != nil {
+		        dnsSupport = aws.ToBool(dnsSupportOut.EnableDnsSupport.Value)
+		}
+
+		dnsHostnamesOut, dnsHostnamesErr := client.DescribeVpcAttribute(
+			ctx,
+			&ec2.DescribeVpcAttributeInput{
+				VpcId:     aws.String(id),
+				Attribute: ec2types.VpcAttributeName("enableDnsHostnames"),
+			},
+		)
+		if dnsHostnamesErr != nil {
+			fetchErrors = append(fetchErrors,
+				fmt.Errorf("describe VPC DNS hostnames %s: %w", id, dnsHostnamesErr))
+		} else if dnsHostnamesOut.EnableDnsHostnames != nil {
+			dnsHostnames = aws.ToBool(dnsHostnamesOut.EnableDnsHostnames.Value)
+		}
+
 		attrs := map[string]any{
 			"cidr_block":           aws.ToString(vpc.CidrBlock),
-			"enable_dns_hostnames": nil,
-			"enable_dns_support":   nil,
+			"enable_dns_hostnames": dnsHostnames,
+			"enable_dns_support":   dnsSupport,
 			"instance_tenancy":     string(vpc.InstanceTenancy),
 		}
-		resources = append(resources, baseResource("aws_vpc", id, name, region, attrs, tags))
+
+		resources = append(resources,
+			baseResource("aws_vpc", id, name, region, attrs, tags))
 	}
-	return resources, nil
+
+	return resources, fetchErrors
 }
 
 func fetchSubnets(ctx context.Context, client *ec2.Client, region string, expected []model.Resource) ([]model.Resource, []error) {
