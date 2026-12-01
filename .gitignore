@@ -36,3 +36,28 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Terraform lock file should be committed
+!*.terraform.lock.hcl
+# Local application data
+data/
+
+# AWS credentials
+.aws/
+
+# Secrets
+*.pem
+*.key

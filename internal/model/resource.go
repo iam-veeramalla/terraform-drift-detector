@@ -29,8 +29,10 @@ const (
 // Severity levels for drift findings.
 const (
 	SeverityInfo     = "info"
+        SeverityLow = "low"
 	SeverityWarning  = "warning"
 	SeverityCritical = "critical"
+        SeverityHigh = "high"
 )
 
 // DriftFinding represents a single detected drift item.

@@ -67,7 +67,7 @@ func (e *Engine) Compare(expected, actual []model.Resource) []model.DriftFinding
 				ResourceID:   act.ID,
 				ResourceType: act.Type,
 				ResourceName: act.Name,
-				Severity:     model.SeverityWarning,
+				Severity: model.SeverityWarning,
 			})
 		}
 	}
@@ -102,7 +102,7 @@ func (e *Engine) diffAttributes(exp, act model.Resource) []model.DriftFinding {
 			Field:        key,
 			Expected:     ev,
 			Actual:       av,
-			Severity:     model.SeverityWarning,
+			Severity: severityForAttribute(exp.Type, key, av),
 		})
 	}
 	return findings
@@ -137,7 +137,7 @@ func (e *Engine) diffTags(exp, act model.Resource) []model.DriftFinding {
 				Field:        fmt.Sprintf("tags.%s", key),
 				Expected:     nil,
 				Actual:       av,
-				Severity:     model.SeverityInfo,
+				Severity:     model.SeverityLow,
 			})
 			continue
 		}
@@ -150,7 +150,7 @@ func (e *Engine) diffTags(exp, act model.Resource) []model.DriftFinding {
 				Field:        fmt.Sprintf("tags.%s", key),
 				Expected:     ev,
 				Actual:       nil,
-				Severity:     model.SeverityInfo,
+				Severity:     model.SeverityLow,
 			})
 			continue
 		}
@@ -163,7 +163,7 @@ func (e *Engine) diffTags(exp, act model.Resource) []model.DriftFinding {
 				Field:        fmt.Sprintf("tags.%s", key),
 				Expected:     ev,
 				Actual:       av,
-				Severity:     model.SeverityInfo,
+				Severity:     model.SeverityLow,
 			})
 		}
 	}
@@ -250,4 +250,14 @@ func BuildSummary(expectedCount int, findings []model.DriftFinding) model.DriftS
 		}
 	}
 	return s
+}
+
+func severityForAttribute(resourceType, field string, actual any) string {
+    if resourceType == "aws_security_group" && field == "ingress" {
+        if strings.Contains(fmt.Sprintf("%v", actual), "0.0.0.0/0") {
+            return model.SeverityHigh
+        }
+    }
+
+    return model.SeverityWarning
 }

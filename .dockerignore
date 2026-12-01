@@ -1,0 +1,12 @@
+.git
+.gitignore
+bin/
+infra/
+web/
+testdata/
+*.db
+*.db-shm
+*.db-wal
+*.log
+.env
+.env.*
