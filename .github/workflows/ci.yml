@@ -37,7 +37,7 @@ jobs:
         run: docker build -t drift-detector:ci .
 
       - name: Scan Docker image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: drift-detector:ci
           format: table
